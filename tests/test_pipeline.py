@@ -70,7 +70,7 @@ def test_docx_table_extraction(tmp_path):
 def test_header_footer_stripping():
     recs = [
         {
-            "text": "Repeated Header\nFirst page unique sentence.\n1",
+            "text": "Repeated Header\nFirst page answer\n42\n1",
             "file": "a.pdf", "page": 1, "start": None, "end": None,
         },
         {
@@ -84,7 +84,8 @@ def test_header_footer_stripping():
     ]
     joined = " ".join(c["text"] for c in chunk_recs(recs))
     assert "Repeated Header" not in joined
-    assert "First page unique sentence." in joined
+    assert "42" in joined
+    assert "First page answer" in joined
 
 
 def test_self_match_exclusion_and_template_filter():

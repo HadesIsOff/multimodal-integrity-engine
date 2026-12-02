@@ -29,12 +29,18 @@ def drop_headers(recs):
         rep = {ln for ln, n in cnt.items() if n > len(pages) * 0.5}
 
     out = []
+    is_pdf = bool(recs) and recs[0]["file"].lower().endswith(".pdf")
     for r in recs:
-        kept = []
-        for ln in norm_text(r["text"]).splitlines():
-            s = ln.strip()
-            if s and s not in rep and not re.fullmatch(r"\d+", s):
-                kept.append(s)
+        kept = [
+            ln.strip()
+            for ln in norm_text(r["text"]).splitlines()
+            if ln.strip() and ln.strip() not in rep
+        ]
+        if is_pdf and len(pages) > 2 and kept:
+            if kept[0].isdigit() and abs(int(kept[0]) - r["page"]) <= 2:
+                kept.pop(0)
+            if kept and kept[-1].isdigit() and abs(int(kept[-1]) - r["page"]) <= 2:
+                kept.pop()
         txt = re.sub(r"\s+", " ", " ".join(kept)).strip()
         if txt:
             out.append({**r, "text": txt})
