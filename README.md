@@ -67,7 +67,7 @@ PDF / DOCX / MP4
 ## AI Assistant Disclosure
 
 - **ChatGPT** (https://chatgpt.com/share/6b101ff3-dc64-83ee-9ccb-892cfc27500c): Used for initial boilerplate (`src/extractors.py`, `src/reporter.py`, and the `run_integrity_check.py` CLI skeleton), debugging support, and generating sample LLM case-study text.
-- All architecture choices, thresholds, calibration, and evaluation analysis were verified directly against the sample corpus.
+- I reviewed and tested each module and can explain the design decisions, thresholds, and evaluation results.
 
 ## Evaluation Summary
 
