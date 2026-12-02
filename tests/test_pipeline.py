@@ -87,6 +87,23 @@ def test_header_footer_stripping():
     assert "42" in joined
     assert "First page answer" in joined
 
+    no_pg_nums = [
+        {
+            "text": "Answer is\n1",
+            "file": "b.pdf", "page": 1, "start": None, "end": None,
+        },
+        {
+            "text": "Next answer\n99",
+            "file": "b.pdf", "page": 2, "start": None, "end": None,
+        },
+        {
+            "text": "Final answer",
+            "file": "b.pdf", "page": 3, "start": None, "end": None,
+        },
+    ]
+    joined_b = " ".join(c["text"] for c in chunk_recs(no_pg_nums))
+    assert "1" in joined_b and "99" in joined_b
+
 
 def test_self_match_exclusion_and_template_filter():
     em = FakeEmbedder()
