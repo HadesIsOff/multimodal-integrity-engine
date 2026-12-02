@@ -8,43 +8,39 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from src.config import AI_LOGISTIC_CENTER, AI_LOGISTIC_SCALE, AI_MIN_TOKENS, AI_MODEL
 
 
-def load_ai_detector():
-    """Load the distilgpt2 tokenizer and model in eval mode."""
-    tokenizer = AutoTokenizer.from_pretrained(AI_MODEL)
-    model = AutoModelForCausalLM.from_pretrained(AI_MODEL)
-    model.eval()
-    return tokenizer, model
+def load_gpt2():
+    """load distilgpt2 for perplexity scoring"""
+    tok = AutoTokenizer.from_pretrained(AI_MODEL)
+    lm = AutoModelForCausalLM.from_pretrained(AI_MODEL)
+    lm.eval()
+    return tok, lm
 
 
-def estimate_ai_probability(text, detector):
-    """Score AI likelihood (0-100) from perplexity and burstiness."""
-    words = text.split()
-    if len(words) < AI_MIN_TOKENS:
+def ai_score(text, det):
+    """guess ai probability from sentence perplexity and spread"""
+    if len(text.split()) < AI_MIN_TOKENS:
         return None
-
-    tokenizer, model = detector
-    sentences = [
+    tok, lm = det
+    sents = [
         s.strip()
         for s in re.split(r"(?<=[.!?])\s+", text)
         if len(s.split()) >= 5
     ][:12]
-    if len(sentences) < 2:
+    if len(sents) < 2:
         return None
 
-    perplexities = []
+    ppls = []
     with torch.no_grad():
-        for sent in sentences:
-            enc = tokenizer(sent, return_tensors="pt", truncation=True, max_length=256)
+        for s in sents:
+            enc = tok(s, return_tensors="pt", truncation=True, max_length=256)
             if enc["input_ids"].shape[1] < 2:
                 continue
-            out = model(**enc, labels=enc["input_ids"])
-            perplexities.append(float(torch.exp(out.loss).item()))
+            loss = lm(**enc, labels=enc["input_ids"]).loss
+            ppls.append(float(torch.exp(loss).item()))
 
-    if not perplexities:
+    if not ppls:
         return None
 
-    mean_ppl = float(np.mean(perplexities))
-    burstiness = float(np.std(perplexities))
-    signal = mean_ppl + 0.5 * burstiness
-    prob = 100.0 / (1.0 + math.exp((signal - AI_LOGISTIC_CENTER) / AI_LOGISTIC_SCALE))
+    sig = float(np.mean(ppls)) + 0.5 * float(np.std(ppls))
+    prob = 100.0 / (1.0 + math.exp((sig - AI_LOGISTIC_CENTER) / AI_LOGISTIC_SCALE))
     return round(prob, 1)

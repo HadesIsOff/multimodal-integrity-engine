@@ -6,83 +6,95 @@ import faiss
 from src.config import CHUNK_OVERLAP, CHUNK_TOKENS, MIN_CHUNK_TOKENS
 
 
-def normalize_text(text):
-    """Normalize unicode and collapse hyphenated line breaks."""
+def norm_text(text):
+    """clean unicode and broken line hyphens"""
     text = unicodedata.normalize("NFKC", text)
     text = re.sub(r"-\s*\n\s*", "", text)
-    text = re.sub(r"\r\n?", "\n", text)
-    return text
+    return re.sub(r"\r\n?", "\n", text)
 
 
-def strip_headers_footers(records):
-    """Drop repeated multi-page headers, footers, and page numbers."""
-    pdf_pages = [
-        r for r in records if r["start"] is None and isinstance(r["page"], int)
-    ]
-    repeated = set()
-    if len(pdf_pages) > 2:
-        line_counts = {}
-        for r in pdf_pages:
+def drop_headers(recs):
+    """strip repeated headers and page numbers from multi page pdfs"""
+    pages = [r for r in recs if r["start"] is None and isinstance(r["page"], int)]
+    rep = set()
+    if len(pages) > 2:
+        cnt = {}
+        for r in pages:
             seen = set()
-            for line in r["text"].splitlines():
-                s = line.strip()
+            for ln in r["text"].splitlines():
+                s = ln.strip()
                 if s and s not in seen:
-                    line_counts[s] = line_counts.get(s, 0) + 1
+                    cnt[s] = cnt.get(s, 0) + 1
                     seen.add(s)
-        cutoff = len(pdf_pages) * 0.5
-        repeated = {line for line, count in line_counts.items() if count > cutoff}
+        rep = {ln for ln, n in cnt.items() if n > len(pages) * 0.5}
 
-    cleaned = []
-    for r in records:
-        lines = []
-        for line in normalize_text(r["text"]).splitlines():
-            s = line.strip()
-            if not s or s in repeated or re.fullmatch(r"\d+", s):
-                continue
-            lines.append(s)
-        text = re.sub(r"\s+", " ", " ".join(lines)).strip()
-        if text:
-            cleaned.append({**r, "text": text})
-    return cleaned
+    out = []
+    for r in recs:
+        kept = []
+        for ln in norm_text(r["text"]).splitlines():
+            s = ln.strip()
+            if s and s not in rep and not re.fullmatch(r"\d+", s):
+                kept.append(s)
+        txt = re.sub(r"\s+", " ", " ".join(kept)).strip()
+        if txt:
+            out.append({**r, "text": txt})
+    return out
 
 
-def clean_records(records):
-    """Clean extracted text per file while preserving video timestamps."""
-    by_file = {}
-    for r in records:
-        by_file.setdefault(r["file"], []).append(r)
+def clean_recs(recs):
+    """normalize extracted text per file"""
+    by_fn = {}
+    for r in recs:
+        by_fn.setdefault(r["file"], []).append(r)
 
-    result = []
-    for file_records in by_file.values():
-        has_video = any(r["start"] is not None for r in file_records)
-        if has_video:
-            for r in file_records:
-                text = re.sub(r"\s+", " ", normalize_text(r["text"])).strip()
-                if text:
-                    result.append({**r, "text": text})
+    out = []
+    for group in by_fn.values():
+        if any(r["start"] is not None for r in group):
+            for r in group:
+                txt = re.sub(r"\s+", " ", norm_text(r["text"])).strip()
+                if txt:
+                    out.append({**r, "text": txt})
         else:
-            result.extend(strip_headers_footers(file_records))
-    return result
+            out.extend(drop_headers(group))
+    return out
 
 
-def chunk_records(records):
-    """Group sentences into page-aligned chunks with token overlap."""
-    cleaned = clean_records(records)
-    by_file = {}
-    for r in cleaned:
-        by_file.setdefault(r["file"], []).append(r)
+def make_chunk(fn, items, is_vid):
+    """pack sentences into one chunk dict with metadata"""
+    pgs = [x["page"] for x in items if x["page"] is not None]
+    sts = [x["start"] for x in items if x["start"] is not None]
+    ens = [x["end"] for x in items if x["end"] is not None]
+    txt = " ".join(x["text"] for x in items)
+    return {
+        "file": fn,
+        "text": txt,
+        "sentences": [x["text"] for x in items],
+        "tokens": len(txt.split()),
+        "page": pgs[0] if pgs else None,
+        "start": min(sts) if sts else None,
+        "end": max(ens) if ens else None,
+        "is_video": is_vid,
+        "is_template": False,
+    }
+
+
+def chunk_recs(recs):
+    """split cleaned text into overlapping chunks along page breaks"""
+    by_fn = {}
+    for r in clean_recs(recs):
+        by_fn.setdefault(r["file"], []).append(r)
 
     chunks = []
-    for fname, recs in by_file.items():
-        is_video = any(r["start"] is not None for r in recs)
-        min_tokens = MIN_CHUNK_TOKENS if is_video else 15
+    for fn, group in by_fn.items():
+        is_vid = any(r["start"] is not None for r in group)
+        min_tok = MIN_CHUNK_TOKENS if is_vid else 15
 
-        sent_items = []
-        for r in recs:
+        sents = []
+        for r in group:
             for s in re.split(r"(?<=[.!?])\s+", r["text"]):
                 s = s.strip()
                 if s:
-                    sent_items.append({
+                    sents.append({
                         "text": s,
                         "tokens": len(s.split()),
                         "page": r["page"],
@@ -90,67 +102,44 @@ def chunk_records(records):
                         "end": r["end"],
                     })
 
-        buf = []
-        buf_tokens = 0
-        last_page = None
-        for item in sent_items:
-            if buf and item["page"] != last_page and buf_tokens >= 80:
-                chunks.append(make_chunk(fname, buf, is_video))
-                buf = []
-                buf_tokens = 0
+        buf, n_tok, last_pg = [], 0, None
+        for it in sents:
+            # flush cleanly at page/paragraph break so prompts stay isolated
+            if buf and it["page"] != last_pg and n_tok >= 80:
+                chunks.append(make_chunk(fn, buf, is_vid))
+                buf, n_tok = [], 0
 
-            buf.append(item)
-            buf_tokens += item["tokens"]
-            last_page = item["page"]
+            buf.append(it)
+            n_tok += it["tokens"]
+            last_pg = it["page"]
 
-            if buf_tokens >= CHUNK_TOKENS:
-                chunks.append(make_chunk(fname, buf, is_video))
-                overlap = []
-                ov_tokens = 0
+            if n_tok >= CHUNK_TOKENS:
+                chunks.append(make_chunk(fn, buf, is_vid))
+                ov, ov_n = [], 0
                 for prev in reversed(buf):
-                    if ov_tokens + prev["tokens"] > CHUNK_OVERLAP and overlap:
+                    if ov_n + prev["tokens"] > CHUNK_OVERLAP and ov:
                         break
-                    overlap.insert(0, prev)
-                    ov_tokens += prev["tokens"]
-                buf = overlap
-                buf_tokens = ov_tokens
+                    ov.insert(0, prev)
+                    ov_n += prev["tokens"]
+                buf, n_tok = ov, ov_n
 
-        has_chunks = any(c["file"] == fname for c in chunks)
-        if buf and (buf_tokens >= min_tokens or not has_chunks):
-            chunks.append(make_chunk(fname, buf, is_video))
+        has_any = any(c["file"] == fn for c in chunks)
+        if buf and (n_tok >= min_tok or not has_any):
+            chunks.append(make_chunk(fn, buf, is_vid))
 
     return chunks
 
 
-def make_chunk(fname, items, is_video):
-    """Build one chunk dictionary with page or timestamp metadata."""
-    pages = [x["page"] for x in items if x["page"] is not None]
-    starts = [x["start"] for x in items if x["start"] is not None]
-    ends = [x["end"] for x in items if x["end"] is not None]
-    text = " ".join(x["text"] for x in items)
-    return {
-        "file": fname,
-        "text": text,
-        "sentences": [x["text"] for x in items],
-        "tokens": len(text.split()),
-        "page": pages[0] if pages else None,
-        "start": min(starts) if starts else None,
-        "end": max(ends) if ends else None,
-        "is_video": is_video,
-        "is_template": False,
-    }
-
-
-def build_index(chunks, embed_model):
-    """Encode chunks into normalized embeddings and a FAISS IP index."""
+def build_index(chunks, em):
+    """embed chunks and put them in a faiss flat index"""
     if not chunks:
         return None, None
-    vectors = embed_model.encode(
+    vecs = em.encode(
         [c["text"] for c in chunks],
         normalize_embeddings=True,
         convert_to_numpy=True,
         show_progress_bar=False,
     ).astype("float32")
-    index = faiss.IndexFlatIP(vectors.shape[1])
-    index.add(vectors)
-    return index, vectors
+    idx = faiss.IndexFlatIP(vecs.shape[1])
+    idx.add(vecs)
+    return idx, vecs

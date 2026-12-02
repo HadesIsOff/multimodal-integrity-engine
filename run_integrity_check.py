@@ -8,14 +8,14 @@ import torch
 from faster_whisper import WhisperModel
 from sentence_transformers import SentenceTransformer
 
-from src.ai_detector import estimate_ai_probability, load_ai_detector
+from src.ai_detector import ai_score, load_gpt2
 from src.config import AI_HIGH_THRESHOLD, EMBEDDING_MODEL, WHISPER_MODEL
 from src.extractors import extract_file
-from src.indexer import build_index, chunk_records
-from src.reporter import write_reports, write_summary
-from src.similarity import analyze_document, mark_templates
+from src.indexer import build_index, chunk_recs
+from src.reporter import save_reports, save_summary
+from src.similarity import mark_templates, score_doc
 
-STATUS_MESSAGES = {
+STATUS_MSGS = {
     "EMPTY": "Zero-byte file or no extractable text.",
     "NO_AUDIO": "Video has no audio stream or no spoken speech.",
     "NO_FFMPEG": "ffmpeg is not installed on PATH; audio extraction skipped.",
@@ -23,94 +23,83 @@ STATUS_MESSAGES = {
 }
 
 
-def set_seeds():
-    """Fix random seeds across Python, NumPy, and PyTorch."""
+def seed_all():
+    """lock random seeds for repeatable runs"""
     random.seed(42)
     np.random.seed(42)
     torch.manual_seed(42)
 
 
-def load_reference_kb(kb_dir, embed_model):
-    """Chunk and index reference_kb text files for external checks."""
+def load_kb(kb_dir, em):
+    """build faiss index from reference kb text files"""
     if not os.path.isdir(kb_dir):
-        return [], None
-    records = []
+        return None
+    recs = []
     for name in sorted(os.listdir(kb_dir)):
-        if name.lower().endswith(".txt"):
-            path = os.path.join(kb_dir, name)
-            with open(path, "r", encoding="utf-8") as f:
-                text = f.read().strip()
-            if text:
-                records.append({
-                    "text": text,
-                    "file": name,
-                    "page": 1,
-                    "start": None,
-                    "end": None,
-                })
-    chunks = chunk_records(records)
-    index, _ = build_index(chunks, embed_model)
-    return chunks, index
+        if not name.lower().endswith(".txt"):
+            continue
+        with open(os.path.join(kb_dir, name), "r", encoding="utf-8") as f:
+            txt = f.read().strip()
+        if txt:
+            recs.append({
+                "text": txt, "file": name, "page": 1, "start": None, "end": None
+            })
+    kb_idx, _ = build_index(chunk_recs(recs), em)
+    return kb_idx
 
 
-def run_integrity_check(input_dir, output_dir, kb_dir="./reference_kb"):
-    """Run extraction, indexing, scoring, and reporting on an input folder."""
-    set_seeds()
-    os.makedirs(output_dir, exist_ok=True)
+def run_check(in_dir, out_dir, kb_dir="./reference_kb"):
+    """run extraction scoring and reporting over input folder"""
+    seed_all()
+    os.makedirs(out_dir, exist_ok=True)
 
     files = sorted(
-        os.path.join(input_dir, name)
-        for name in os.listdir(input_dir)
-        if name.lower().endswith((".pdf", ".docx", ".mp4"))
+        os.path.join(in_dir, n)
+        for n in os.listdir(in_dir)
+        if n.lower().endswith((".pdf", ".docx", ".mp4"))
     )
 
     has_mp4 = any(f.lower().endswith(".mp4") for f in files)
-    has_ffmpeg = shutil.which("ffmpeg") is not None
-    if has_mp4 and not has_ffmpeg:
+    has_ff = shutil.which("ffmpeg") is not None
+    if has_mp4 and not has_ff:
         print("[WARNING] ffmpeg not found on PATH; MP4 files will be skipped.")
 
-    whisper_model = (
+    wm = (
         WhisperModel(WHISPER_MODEL, device="cpu", compute_type="int8")
-        if has_mp4 and has_ffmpeg
+        if has_mp4 and has_ff
         else None
     )
-    embed_model = SentenceTransformer(EMBEDDING_MODEL)
-    ai_detector = load_ai_detector()
-    kb_chunks, kb_index = load_reference_kb(kb_dir, embed_model)
+    em = SentenceTransformer(EMBEDDING_MODEL)
+    det = load_gpt2()
+    kb_idx = load_kb(kb_dir, em)
 
-    all_records = []
-    file_statuses = {}
-    file_texts = {}
-    file_warnings = {}
-
-    for path in files:
-        fname = os.path.basename(path)
-        status, extracted = extract_file(path, whisper_model)
-        file_statuses[fname] = status
-        if status == "OK":
-            all_records.extend(extracted)
-            file_texts[fname] = " ".join(r["text"] for r in extracted)
-            file_warnings[fname] = []
+    recs, statuses, texts, warns = [], {}, {}, {}
+    for p in files:
+        fn = os.path.basename(p)
+        st, ext = extract_file(p, wm)
+        statuses[fn] = st
+        if st == "OK":
+            recs.extend(ext)
+            texts[fn] = " ".join(r["text"] for r in ext)
+            warns[fn] = []
         else:
-            msg = STATUS_MESSAGES.get(status, "File could not be processed.")
-            print(f"[WARNING] {fname}: {status} - {msg}")
-            file_texts[fname] = ""
-            file_warnings[fname] = [f"{status}: {msg}"]
+            msg = STATUS_MSGS.get(st, "File could not be processed.")
+            print(f"[WARNING] {fn}: {st} - {msg}")
+            texts[fn] = ""
+            warns[fn] = [f"{st}: {msg}"]
 
-    chunks = chunk_records(all_records)
-    index, vectors = build_index(chunks, embed_model)
-    ignored_by_file = mark_templates(chunks, index, vectors)
+    chunks = chunk_recs(recs)
+    idx, vecs = build_index(chunks, em)
+    ignored = mark_templates(chunks, idx, vecs)
 
-    report_dict = {}
-    rows = []
-
-    for path in files:
-        fname = os.path.basename(path)
-        status = file_statuses[fname]
-        if status != "OK":
-            msg = STATUS_MESSAGES.get(status, "File could not be processed.")
-            report = {
-                "document_id": fname,
+    reports, rows = {}, []
+    for p in files:
+        fn = os.path.basename(p)
+        st = statuses[fn]
+        if st != "OK":
+            msg = STATUS_MSGS.get(st, "File could not be processed.")
+            reports[fn] = {
+                "document_id": fn,
                 "total_integrity_risk": "UNPROCESSED",
                 "scores": {
                     "peer_similarity_percentage": 0.0,
@@ -119,15 +108,14 @@ def run_integrity_check(input_dir, output_dir, kb_dir="./reference_kb"):
                 },
                 "peer_matches": [],
                 "multimodal_matches": [],
-                "explanations": f"File skipped ({status}): {msg}",
+                "explanations": f"File skipped ({st}): {msg}",
                 "ignored_templates": [],
-                "warnings": file_warnings[fname],
+                "warnings": warns[fn],
             }
-            report_dict[fname] = report
             rows.append({
-                "document_id": fname,
+                "document_id": fn,
                 "status": "SKIPPED",
-                "reason": status,
+                "reason": st,
                 "risk": "UNPROCESSED",
                 "peer_pct": 0.0,
                 "external_pct": 0.0,
@@ -136,56 +124,47 @@ def run_integrity_check(input_dir, output_dir, kb_dir="./reference_kb"):
             })
             continue
 
-        ai_prob = estimate_ai_probability(file_texts[fname], ai_detector)
-        ai_flag = (
+        ap = ai_score(texts[fn], det)
+        af = (
             "FLAG"
-            if (ai_prob is not None and ai_prob >= AI_HIGH_THRESHOLD)
-            else ("N/A" if ai_prob is None else "-")
+            if (ap is not None and ap >= AI_HIGH_THRESHOLD)
+            else ("N/A" if ap is None else "-")
         )
-        report = analyze_document(
-            fname=fname,
-            chunks=chunks,
-            index=index,
-            vectors=vectors,
-            kb_chunks=kb_chunks,
-            kb_index=kb_index,
-            embed_model=embed_model,
-            ai_prob=ai_prob,
-            ignored_templates=ignored_by_file.get(fname, []),
-            warnings=file_warnings[fname],
+        rep = score_doc(
+            fn, chunks, idx, vecs, kb_idx, em, ap, ignored.get(fn, []), warns[fn]
         )
-        report_dict[fname] = report
+        reports[fn] = rep
         rows.append({
-            "document_id": fname,
-            "status": status,
+            "document_id": fn,
+            "status": st,
             "reason": "OK",
-            "risk": report["total_integrity_risk"],
-            "peer_pct": report["scores"]["peer_similarity_percentage"],
-            "external_pct": report["scores"]["external_similarity_percentage"],
-            "ai_prob": ai_prob if ai_prob is not None else "N/A",
-            "ai_flag": ai_flag,
+            "risk": rep["total_integrity_risk"],
+            "peer_pct": rep["scores"]["peer_similarity_percentage"],
+            "external_pct": rep["scores"]["external_similarity_percentage"],
+            "ai_prob": ap if ap is not None else "N/A",
+            "ai_flag": af,
         })
 
-    write_reports(report_dict, output_dir)
-    write_summary(rows, output_dir)
+    save_reports(reports, out_dir)
+    save_summary(rows, out_dir)
 
-    header = (
+    hdr = (
         f"\n{'Document':<22} {'Status':<8} {'Risk':<12} "
         f"{'Peer%':<7} {'Ext%':<7} {'AI%':<7} {'AI_Flag':<7}"
     )
-    print(header)
+    print(hdr)
     print("-" * 76)
-    for row in rows:
+    for r in rows:
         print(
-            f"{row['document_id']:<22} {row['status']:<8} {row['risk']:<12} "
-            f"{row['peer_pct']:<7} {row['external_pct']:<7} "
-            f"{str(row['ai_prob']):<7} {row['ai_flag']:<7}"
+            f"{r['document_id']:<22} {r['status']:<8} {r['risk']:<12} "
+            f"{r['peer_pct']:<7} {r['external_pct']:<7} "
+            f"{str(r['ai_prob']):<7} {r['ai_flag']:<7}"
         )
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--input_dir", required=True)
-    parser.add_argument("--output_dir", required=True)
-    args = parser.parse_args()
-    run_integrity_check(args.input_dir, args.output_dir)
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--input_dir", required=True)
+    ap.add_argument("--output_dir", required=True)
+    args = ap.parse_args()
+    run_check(args.input_dir, args.output_dir)
