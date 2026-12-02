@@ -1,0 +1,25 @@
+{
+  "document_id": "copy_2.docx",
+  "total_integrity_risk": "HIGH",
+  "scores": {
+    "peer_similarity_percentage": 100.0,
+    "external_similarity_percentage": 0.0,
+    "ai_generated_probability": 0.0
+  },
+  "peer_matches": [
+    {
+      "matched_file": "copy_1.pdf",
+      "similarity_score": 1.0,
+      "match_type": "exact",
+      "jaccard_score": 1.0,
+      "query_passage": "Remote cellular telemetry alerts district health officers whenever battery state of charge dips below thirty percent, allowing timely load shedding of non-essential corridor lighting.",
+      "matched_passage": "Remote cellular telemetry alerts district health officers whenever battery state of charge dips below thirty percent, allowing timely load shedding of non-essential corridor lighting.",
+      "location": {
+        "query_page": 0,
+        "matched_page": 1
+      }
+    }
+  ],
+  "multimodal_matches": [],
+  "explanations": "Internal peer overlap of 100.0% detected; strongest match with copy_1.pdf (cosine 1.0, exact)."
+}

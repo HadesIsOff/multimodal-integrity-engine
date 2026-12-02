@@ -1,0 +1,12 @@
+{
+  "document_id": "empty.pdf",
+  "total_integrity_risk": "UNPROCESSED",
+  "scores": {
+    "peer_similarity_percentage": 0.0,
+    "external_similarity_percentage": 0.0,
+    "ai_generated_probability": null
+  },
+  "peer_matches": [],
+  "multimodal_matches": [],
+  "explanations": "File skipped (EMPTY): Zero-byte file or no extractable text."
+}

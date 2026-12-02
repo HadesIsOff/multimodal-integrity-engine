@@ -1,0 +1,12 @@
+{
+  "document_id": "template_4.docx",
+  "total_integrity_risk": "LOW",
+  "scores": {
+    "peer_similarity_percentage": 0.0,
+    "external_similarity_percentage": 0.0,
+    "ai_generated_probability": 0.0
+  },
+  "peer_matches": [],
+  "multimodal_matches": [],
+  "explanations": "Discounted 1 common template segment(s)."
+}

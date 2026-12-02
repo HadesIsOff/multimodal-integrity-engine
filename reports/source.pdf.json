@@ -1,0 +1,25 @@
+{
+  "document_id": "source.pdf",
+  "total_integrity_risk": "MEDIUM",
+  "scores": {
+    "peer_similarity_percentage": 22.5,
+    "external_similarity_percentage": 0.0,
+    "ai_generated_probability": 0.0
+  },
+  "peer_matches": [],
+  "multimodal_matches": [
+    {
+      "matched_file": "pitch_read.mp4",
+      "similarity_score": 0.96,
+      "match_type": "exact",
+      "jaccard_score": 0.77,
+      "query_passage": "Each vessel survives forty wash cycles before dent inspection retires it for scrap recovery, cutting single-use plastic packaging waste by seventy-two percent.",
+      "matched_passage": "Each vessel survives 40 wash cycles before dent inspection retires it for scrap recovery, cutting single-use plastic packaging waste by 72%.",
+      "location": {
+        "query_page": 2,
+        "matched_timestamp": "00:00:00 - 00:00:20"
+      }
+    }
+  ],
+  "explanations": "Cross-modal overlap detected with pitch_read.mp4 (cosine 0.96)."
+}

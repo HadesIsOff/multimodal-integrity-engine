@@ -1,0 +1,12 @@
+{
+  "document_id": "silent.mp4",
+  "total_integrity_risk": "UNPROCESSED",
+  "scores": {
+    "peer_similarity_percentage": 0.0,
+    "external_similarity_percentage": 0.0,
+    "ai_generated_probability": null
+  },
+  "peer_matches": [],
+  "multimodal_matches": [],
+  "explanations": "File skipped (NO_AUDIO): Video has no audio stream or no spoken speech."
+}

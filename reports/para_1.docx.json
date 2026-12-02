@@ -1,0 +1,25 @@
+{
+  "document_id": "para_1.docx",
+  "total_integrity_risk": "HIGH",
+  "scores": {
+    "peer_similarity_percentage": 100.0,
+    "external_similarity_percentage": 0.0,
+    "ai_generated_probability": null
+  },
+  "peer_matches": [
+    {
+      "matched_file": "para_2.docx",
+      "similarity_score": 0.87,
+      "match_type": "paraphrase",
+      "jaccard_score": 0.39,
+      "query_passage": "Deploying a hub-and-spoke teleconsultation network lets trained community nurses capture high-resolution clinical photographs and twelve-lead electrocardiograms during routine village checkups.",
+      "matched_passage": "Operating a centralized teleconsultation network enables trained local nurses to capture detailed clinical photos and twelve-lead heart tracings during regular village checkups.",
+      "location": {
+        "query_page": 0,
+        "matched_page": 0
+      }
+    }
+  ],
+  "multimodal_matches": [],
+  "explanations": "Internal peer overlap of 100.0% detected; strongest match with para_2.docx (cosine 0.87, paraphrase)."
+}

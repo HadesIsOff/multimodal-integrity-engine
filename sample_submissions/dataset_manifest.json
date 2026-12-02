@@ -1,0 +1,76 @@
+{
+  "pairs": [
+    {
+      "a": "copy_1.pdf",
+      "b": "copy_2.docx",
+      "relation": "exact",
+      "expected_flag": true
+    },
+    {
+      "a": "para_1.docx",
+      "b": "para_2.docx",
+      "relation": "paraphrase",
+      "expected_flag": true
+    },
+    {
+      "a": "source.pdf",
+      "b": "pitch_read.mp4",
+      "relation": "cross_modal",
+      "expected_flag": true
+    },
+    {
+      "a": "orig_a.pdf",
+      "b": "orig_b.docx",
+      "relation": "none",
+      "expected_flag": false
+    },
+    {
+      "a": "template_1.pdf",
+      "b": "template_2.pdf",
+      "relation": "template_only",
+      "expected_flag": false
+    },
+    {
+      "a": "template_3.docx",
+      "b": "template_4.docx",
+      "relation": "template_only",
+      "expected_flag": false
+    },
+    {
+      "a": "template_1.pdf",
+      "b": "template_5.docx",
+      "relation": "template_only",
+      "expected_flag": false
+    },
+    {
+      "a": "source.pdf",
+      "b": "pitch_orig.mp4",
+      "relation": "none",
+      "expected_flag": false
+    }
+  ],
+  "files": {
+    "llm_1.pdf": {
+      "llm_essay": true
+    },
+    "llm_2.docx": {
+      "llm_essay": true
+    },
+    "orig_a.pdf": {
+      "llm_essay": false
+    },
+    "orig_b.docx": {
+      "llm_essay": false
+    },
+    "wiki_copy.docx": {
+      "external_copy": true,
+      "source": "vector_databases.txt"
+    },
+    "empty.pdf": {
+      "degraded": "EMPTY"
+    },
+    "silent.mp4": {
+      "degraded": "NO_AUDIO"
+    }
+  }
+}
