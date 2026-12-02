@@ -66,10 +66,9 @@ PDF / DOCX / MP4
 
 ## AI Assistant Disclosure
 
-- **ChatGPT** (https://chatgpt.com/share/6b101ff3-dc64-83ee-9ccb-892cfc27500c): Used for initial boilerplate (`src/extractors.py`, `src/reporter.py`, `run_integrity_check.py`), debugging support, and generating sample LLM case-study text.
-- **Claude:** Explained the assignment, proposed the architecture, dataset plan, and starting thresholds, and reviewed the repository against the brief.
-- **Gemini:** Helped debug edge cases, refactor modules, and draft tests, `evaluate.py`, and synthetic fixtures under my direction.
-- I reviewed, tested, and adjusted each module, and I can explain the design choices, thresholds, and evaluation results.
+- **ChatGPT** (https://chatgpt.com/share/6b101ff3-dc64-83ee-9ccb-892cfc27500c): Used for initial boilerplate (`src/extractors.py`, `src/reporter.py`, `run_integrity_check.py`), debugging support, and sample LLM case-study text.
+- **Claude & Gemini:** Used for clarifying requirements, reviewing edge cases against the brief, refactoring and debugging, and drafting tests and synthetic fixtures.
+- I reviewed, tested, and calibrated the thresholds and modules, and I can explain every design decision and line of code.
 
 ## Evaluation Summary
 
